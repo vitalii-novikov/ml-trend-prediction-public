@@ -1,0 +1,17 @@
+# Runtime dependencies for the public Streamlit demo only (serving, not
+# training). Trimmed from pyproject.toml: drops mlforecast/statsforecast
+# (training-only) and adds joblib/numpy/scikit-learn, which pyproject.toml
+# only pulls in transitively via pandas/lightgbm. Kept in sync manually — see
+# Stage 2 of .claude/PRPs/plans/public-streamlit-deploy.plan.md.
+streamlit>=1.30
+pandas
+pyarrow
+numpy
+pydantic>=2
+requests
+python-dotenv
+plotly
+stumpy
+lightgbm
+scikit-learn
+joblib
