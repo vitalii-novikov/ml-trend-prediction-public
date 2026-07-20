@@ -95,6 +95,9 @@ class TrendsClient:
         backoff_seconds: float = 0.1,
         sleep: Callable[[float], None] = time.sleep,
         session: requests.Session | None = None,
+        cache_dir: Path | None = None,
+        force_refresh: bool = False,
+        ephemeral: bool = False,
     ) -> None:
         load_dotenv()
         self.paths = paths or get_paths()
@@ -107,6 +110,19 @@ class TrendsClient:
         self.sleep = sleep
         self.session = session or requests.Session()
         self.ledger = QuotaLedger(self.paths.quota_ledger_csv)
+        self.ephemeral = ephemeral
+        if self.ephemeral and cache_dir is None:
+            # Session-only ad hoc queries (Stage 6 "build your own predict"
+            # free-text path): never touch data/raw/ or data/raw/app/, and
+            # never persist a ledger row — see fetch()/_record_spent_request.
+            cache_dir = Path(tempfile.mkdtemp(prefix="trends_ephemeral_"))
+        self.cache_dir = cache_dir or self.paths.raw_data_dir
+        self.force_refresh = force_refresh
+        if self.force_refresh and self.cache_dir == self.paths.raw_data_dir:
+            raise ValueError(
+                "force_refresh requires an isolated cache_dir distinct from the "
+                "default data/raw/ directory, which panel.parquet depends on"
+            )
         self._halted = False
 
     def fetch(self, source: str, keyword: str) -> TrendsApiResponse:
@@ -115,7 +131,7 @@ class TrendsClient:
             raise RateLimitHaltError("Client is halted after a previous HTTP 429")
 
         cache_path = self._cache_path(source, keyword)
-        if cache_path.exists():
+        if cache_path.exists() and not self.force_refresh:
             LOGGER.debug("Trends cache hit for %s/%s", source, keyword)
             return self._read_cache(cache_path, source=source, keyword=keyword)
 
@@ -154,7 +170,7 @@ class TrendsClient:
         # "unavailable" is a transient pipeline state: never cache it, so a
         # later run can retry the pair instead of freezing the failure.
         if payload.status in ("ok", "no_data"):
-            self._write_cache_once(cache_path, raw_bytes)
+            self._write_cache(cache_path, raw_bytes, overwrite=self.force_refresh)
         return payload
 
     def fetch_many(
@@ -220,7 +236,7 @@ class TrendsClient:
         self.sleep(self.backoff_seconds * (2 ** (attempt - 1)))
 
     def _cache_path(self, source: str, keyword: str) -> Path:
-        return self.paths.raw_data_dir / f"{request_key(source, keyword)}.json"
+        return self.cache_dir / f"{request_key(source, keyword)}.json"
 
     def _read_cache(self, path: Path, *, source: str, keyword: str) -> TrendsApiResponse:
         try:
@@ -253,6 +269,11 @@ class TrendsClient:
         payload_bytes: bytes,
         status_code: int,
     ) -> None:
+        if self.ephemeral:
+            # Still gated by assert_can_spend() against the persisted count
+            # (the global budget cap always applies), just never written —
+            # an ad hoc UI query shouldn't pollute the collection audit trail.
+            return
         manifest = CacheManifest(
             request_key=request_key(source, keyword),
             source=source,
@@ -264,9 +285,9 @@ class TrendsClient:
         )
         self.ledger.append(manifest)
 
-    def _write_cache_once(self, path: Path, raw_bytes: bytes) -> None:
+    def _write_cache(self, path: Path, raw_bytes: bytes, *, overwrite: bool = False) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        if path.exists():
+        if path.exists() and not overwrite:
             LOGGER.warning("Cache file already exists; preserving %s", path)
             return
 
@@ -281,10 +302,14 @@ class TrendsClient:
                 handle.write(raw_bytes)
                 handle.flush()
                 os.fsync(handle.fileno())
-            try:
-                # Hard link keeps write-once atomic even under concurrent writers.
-                os.link(temp_path, path)
-            except FileExistsError:
-                LOGGER.warning("Cache file already exists; preserving %s", path)
+            if overwrite:
+                # force_refresh mode: isolated cache_dir, atomic replace is safe.
+                os.replace(temp_path, path)
+            else:
+                try:
+                    # Hard link keeps write-once atomic even under concurrent writers.
+                    os.link(temp_path, path)
+                except FileExistsError:
+                    LOGGER.warning("Cache file already exists; preserving %s", path)
         finally:
             temp_path.unlink(missing_ok=True)

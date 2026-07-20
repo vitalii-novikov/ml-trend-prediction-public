@@ -99,7 +99,7 @@ def live_history_from_response(response: TrendsApiResponse) -> pd.DataFrame:
     if response.status != "ok":
         raise LiveForecastError("Не удалось получить данные по этому keyword.")
 
-    # Same rule as build_panel._regularize_points: snap to Monday and drop the
+    # Same rule as build_panel.regularize_points: snap to Monday and drop the
     # newest week, which is always incomplete.
     snapped = {week_start(point.week): point for point in response.points}
     if snapped:

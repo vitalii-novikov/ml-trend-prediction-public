@@ -105,12 +105,12 @@ def _build_series(paths: AppPaths, pair: PlanPair) -> SeriesBuildResult:
         return SeriesBuildResult(rows=(), status="missing_cache")
 
     _, body = unwrap_envelope(raw_path.read_bytes())
-    filtered_body, dropped = _filter_artifact_points(body)
+    filtered_body, dropped = filter_artifact_points(body)
     response = parse_wire_response(filtered_body, source=pair.source, keyword=pair.keyword)
     if response.status != "ok":
         return SeriesBuildResult(rows=(), status=response.status, artifacts_dropped=dropped)
 
-    rows, imputed, target_gaps = _regularize_points(pair, response.points)
+    rows, imputed, target_gaps = regularize_points(pair, response.points)
     return SeriesBuildResult(
         rows=tuple(rows),
         status="ok" if rows else "no_data",
@@ -120,7 +120,7 @@ def _build_series(paths: AppPaths, pair: PlanPair) -> SeriesBuildResult:
     )
 
 
-def _filter_artifact_points(body: bytes) -> tuple[bytes, int]:
+def filter_artifact_points(body: bytes) -> tuple[bytes, int]:
     """Drop zero-baseline growth artifacts before strict schema validation."""
     parsed = json.loads(body)
     if not isinstance(parsed, list):
@@ -151,7 +151,7 @@ def _artifact_value(value: object) -> float | None:
     return None
 
 
-def _regularize_points(
+def regularize_points(
     pair: PlanPair,
     points: Sequence[TrendPoint],
 ) -> tuple[list[PanelRow], int, int]:

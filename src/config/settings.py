@@ -42,6 +42,24 @@ class AppPaths:
         return self.data_dir / "raw"
 
     @property
+    def app_raw_data_dir(self) -> Path:
+        """Isolated cache namespace for new/refresh app fetches.
+
+        Never overlaps with raw_data_dir: panel.parquet is anti-leak audited
+        against that directory's contents and must never be mutated by live
+        app-triggered fetches.
+        """
+        return self.raw_data_dir / "app"
+
+    @property
+    def new_trends_csv(self) -> Path:
+        return self.data_dir / "new_trends.csv"
+
+    @property
+    def new_trends_terms_csv(self) -> Path:
+        return self.data_dir / "new_trends_terms.csv"
+
+    @property
     def processed_data_dir(self) -> Path:
         return self.data_dir / "processed"
 

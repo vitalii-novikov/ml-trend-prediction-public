@@ -1,0 +1,21 @@
+trend_id,role,keyword,approved
+T1021,synonym,lidl bar,collected
+T1021,product,the middle ale,collected
+T1021,category_neighbor,aldi pub,collected
+T1021,category_neighbor,supermarket pub,collected
+T1057,synonym,solo meal snacks,collected
+T1057,product,mini snack packs,collected
+T1057,category_neighbor,single serving meals,collected
+T1057,category_neighbor,portion control snacks,collected
+T1080,synonym,sam's club flavors,collected
+T1080,product,kfc flavored chips,collected
+T1080,category_neighbor,costco snacks,collected
+T1080,category_neighbor,fusion flavor chips,collected
+T678,synonym,bedtime mocktail,collected
+T678,product,montmorency cherry juice,collected
+T678,category_neighbor,magnesium drink,collected
+T678,category_neighbor,nighttime tea,collected
+T7,synonym,chicken chips,collected
+T7,product,high protein chips,collected
+T7,category_neighbor,protein snacks,collected
+T7,category_neighbor,chicken jerky,collected
